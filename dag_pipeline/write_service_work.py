@@ -23,7 +23,7 @@ from typing import Any
 
 from config import MTO_ROUTE_CASE1, MTO_ROUTE_CASE2
 from services.classifier import classify_product
-from services.rules import ACCOUNTS_ROUTE_BY_RULE
+from services.rules import ACCOUNTS_ROUTE_BY_RULE, GAMING_ROUTE_BY_RULE
 
 ENGINE_MODEL = "tickets-engine"
 
@@ -52,6 +52,7 @@ WAREHOUSE_TABLE = {
     "rmt": "remittance_baraq__transaction",
     "cards": "cards_transaction",
     "accounts": "customer_identity_db.users",
+    "gaming": "loyalty_service_db.goc_attempt",
 }
 
 WRITE_BACK_CANDIDATES = {
@@ -199,6 +200,8 @@ def _route_for(
         return RMT_ROUTE_BY_RULE.get(rid, f"remittance/RULE_{rid}")
     if product == "accounts":
         return ACCOUNTS_ROUTE_BY_RULE.get(rid, f"accounts/RULE_{rid}")
+    if product == "gaming":
+        return GAMING_ROUTE_BY_RULE.get(rid, f"gaming/RULE_{rid}")
     return f"{product}/{rid}"
 
 
@@ -279,6 +282,14 @@ def _no_match_reason(ticket: dict[str, Any], txn: dict[str, Any], product: str |
         if not cif_status:
             return "accounts_no_cif_status"
         return "accounts_status_not_in_matrix"
+    if product == "gaming":
+        if not txn or _as_int_flag(txn.get("txn_found")) != 1:
+            return "gaming_transaction_not_found"
+        if _as_int_flag(txn.get("txn_owner_ok")) != 1:
+            return "gaming_transaction_not_owned_by_customer"
+        if txn.get("eligiblity"):
+            return "gaming_exclusion_without_customer_reason"
+        return "gaming_status_not_handled"
     return "no_rule_matched"
 
 

@@ -136,3 +136,36 @@ SPRINKLR_ACCOUNTS = {
     },
     "resolved_values": [],   # StatusTypeCd values that mean resolved/closed
 }
+
+# ─────────────────────────────────────────────
+# Gaming DAG (gaming_clearing_tickets.py / clearing_backlog_gaming)
+# Rewards & Loyalty -- Gaming Operation (Spin the Wheel)
+# ─────────────────────────────────────────────
+GAMING_OCI_QUEUE = "Gaming"                 # OCI tickets: QueueName = 'Gaming'
+GAMING_TARGET_TABLE = TARGET_TABLE          # matched tickets
+GAMING_NO_MATCH_TABLE = NO_MATCH_TABLE      # not matched -> human review
+
+# Sprinklr complaint export (same table as the Gaming Operation Metabase
+# query). Columns are renamed to the OCI names so the same engine applies.
+# Set "table" to None to switch this source off.
+SPRINKLR_GAMING = {
+    "table": "jake_exploration.crm__spinkler_temp",
+    "category_column": None,   # optional filter column (None = all rows)
+    "category_value": None,
+    "columns": {               # OCI name          -> Sprinklr column
+        "TransactionID_c": "txn_id",     # REQUIRED  transaction the customer selected
+        "BaraqInternalID_c": "user_id",  # REQUIRED  customer User ID
+        "SrNumber": "txn_id",            # REQUIRED  case number -- TODO: replace with the
+                                         #           Sprinklr case-number column; txn_id is
+                                         #           a stand-in so rows can be written
+        "CategoryLevel2_c": None,        # L2 reason, e.g. "Did not get a Spin the Wheel chance"
+        "CategoryLevel3_c": None,
+        "ProblemDescription": None,
+        "CreationDate": None,            # case created date (enables lookback + newest first)
+        "StatusTypeCd": None,            # case status (used to skip resolved)
+        "StatusTypeCdMeaning": None,
+        "QueueName": None,
+        "SrId": None,
+    },
+    "resolved_values": [],     # StatusTypeCd values that mean resolved/closed
+}

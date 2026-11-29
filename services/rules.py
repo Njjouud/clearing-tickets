@@ -40,6 +40,9 @@ def _load_static_rules_cached(product: str):
     if product == "accounts":
         return _load_accounts_rules()
 
+    if product == "gaming":
+        return _load_gaming_rules()
+
     raise ValueError(f"No rules defined for product: '{product}'")
 
 
@@ -837,6 +840,131 @@ def _load_accounts_rules():
         },
     ]
     return pd.DataFrame(rules)
+
+# ─────────────────────────────────────────────────────────────────────────
+# GAMING (Rewards & Loyalty -- Gaming Operation / Spin the Wheel)
+# Per the Gaming Operation booklet + Master SOP. Row fields come from
+# services/products/gaming.py. Before any rule, GamingEngine.match()
+# requires the transaction to exist and belong to the ticket's customer.
+#
+#   is_excluded      1 when the transaction hits an eligibility exclusion
+#   exclusion_known  1 when that exclusion has a customer-facing reason
+#   goc_status       CREDITED / PLAYED / EXPIRED / NONE (no chance found)
+#   complaint_type   NO_CHANCE / CANNOT_SEE_REWARD / NO_REWARD_AFTER_PLAY /
+#                    CANNOT_PLAY / OFFERS / OTHER  (from the L2 reason)
+#
+# DRAFT replies -- wording to be approved by Gaming Operation.
+# ─────────────────────────────────────────────────────────────────────────
+GAMING_ROUTE_BY_RULE = {
+    1: "gaming/OFFERS",
+    2: "gaming/NOT_ELIGIBLE",
+    3: "gaming/TECHNICAL",
+    4: "gaming/CHANCE_AVAILABLE",
+    5: "gaming/CHANCE_EXPIRED",
+    6: "gaming/REWARD_CHECK",
+    7: "gaming/CHANCE_PLAYED",
+    8: "gaming/REPLACEMENT_SPIN",
+}
+
+_GAMING_REVIEW = {
+    "en": "Welcome {first_name}, we have received your request about transaction {TransactionID_c} and it is being reviewed by the specialized team. We will update you as soon as possible.",
+    "ar": "حياك الله {first_name} في برق، استلمنا طلبك بخصوص العملية {TransactionID_c} وجاري مراجعته من قبل الفريق المختص، وراح نوافيك بالتحديث في أقرب وقت.",
+    "status": "ESCALATE",
+}
+
+
+def _load_gaming_rules():
+    rules = [
+        {
+            # Offers: campaign-specific handling is with the offer owner.
+            "rule_id": 1,
+            "conditions": {"complaint_type": "OFFERS"},
+            "response": _GAMING_REVIEW,
+            "priority": 1,
+        },
+        {
+            # Booklet 2 / 2.1: transaction excluded -> explain the actual
+            # reason ({reason} is filled by GamingEngine.match).
+            "rule_id": 2,
+            "conditions": {"is_excluded": 1, "exclusion_known": 1},
+            "response": {
+                "en": "Welcome {first_name}, after checking transaction {TransactionID_c}, it is not eligible for a Spin the Wheel chance because {reason}.",
+                "ar": "حياك الله {first_name} في برق، بعد التحقق من العملية {TransactionID_c} تبين أنها غير مؤهلة للحصول على فرصة تدوير العجلة، وذلك لأن {reason}.",
+                "status": "CLOSE_RESOLVED",
+            },
+            "priority": 2,
+        },
+        {
+            # Booklet 3: CREDITED but the customer cannot play -> record the
+            # available chance and the failure for technical follow-up.
+            "rule_id": 3,
+            "conditions": {"is_excluded": 0, "goc_status": "CREDITED", "complaint_type": "CANNOT_PLAY"},
+            "response": _GAMING_REVIEW,
+            "priority": 3,
+        },
+        {
+            # CREDITED: the chance is available -> tell the customer to use it.
+            "rule_id": 4,
+            "conditions": {"is_excluded": 0, "goc_status": "CREDITED"},
+            "response": {
+                "en": "Welcome {first_name}, a Spin the Wheel chance is available for transaction {TransactionID_c}. You can play it from the jake app before it expires (chances are valid for 24 hours).",
+                "ar": "حياك الله {first_name} في برق، لديك فرصة تدوير العجلة متاحة للعملية {TransactionID_c}، وبإمكانك استخدامها من تطبيق برق قبل انتهائها (الفرصة صالحة لمدة 24 ساعة).",
+                "status": "CLOSE_RESOLVED",
+            },
+            "priority": 4,
+        },
+        {
+            # EXPIRED: unused for 24 hours -> explain the expiry.
+            "rule_id": 5,
+            "conditions": {"is_excluded": 0, "goc_status": "EXPIRED"},
+            "response": {
+                "en": "Welcome {first_name}, the Spin the Wheel chance for transaction {TransactionID_c} has expired because it was not used within 24 hours.",
+                "ar": "حياك الله {first_name} في برق، انتهت صلاحية فرصة تدوير العجلة للعملية {TransactionID_c} لعدم استخدامها خلال 24 ساعة.",
+                "status": "CLOSE_RESOLVED",
+            },
+            "priority": 5,
+        },
+        {
+            # Booklet 3.1: PLAYED + reward missing / not visible -> verify the
+            # reward (cashback %, fixed cash, campaign prize) before replying.
+            # Unknown complaint type (e.g. no L2 reason) is treated the same:
+            # never closed as "already played" without knowing the complaint.
+            "rule_id": 6,
+            "conditions": {
+                "is_excluded": 0,
+                "goc_status": "PLAYED",
+                "complaint_type": ["NO_REWARD_AFTER_PLAY", "CANNOT_SEE_REWARD", "OTHER"],
+            },
+            "response": _GAMING_REVIEW,
+            "priority": 6,
+        },
+        {
+            # PLAYED + "did not get a chance" / "cannot play" -> explain the
+            # chance was already used (booklet 3: "Explain PLAYED").
+            "rule_id": 7,
+            "conditions": {
+                "is_excluded": 0,
+                "goc_status": "PLAYED",
+                "complaint_type": ["NO_CHANCE", "CANNOT_PLAY"],
+            },
+            "response": {
+                "en": "Welcome {first_name}, the Spin the Wheel chance for transaction {TransactionID_c} has already been played.",
+                "ar": "حياك الله {first_name} في برق، تم استخدام فرصة تدوير العجلة للعملية {TransactionID_c} مسبقاً.",
+                "status": "CLOSE_RESOLVED",
+            },
+            "priority": 7,
+        },
+        {
+            # Booklet 2.2: eligible purchase, no chance found -> replacement
+            # spin request (Loyalty Maker -> Loyalty Checker).
+            "rule_id": 8,
+            "conditions": {"is_excluded": 0, "goc_status": "NONE"},
+            "response": _GAMING_REVIEW,
+            "priority": 8,
+        },
+    ]
+    return pd.DataFrame(rules)
+
 
 def _assert_cards_en_ar_pairs(rules: list) -> None:
     """Fail fast if a cards rule pairs refund EN with hold AR (or reverse)."""
