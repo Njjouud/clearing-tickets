@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workspace</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📓</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="ws-name" id="ws-name">📓 Workspace</div>
+    <button class="side-item" id="btn-search"><span class="i">🔍</span>Search<kbd>Ctrl P</kbd></button>
+    <a class="side-item" href="#/"><span class="i">🏠</span>Home</a>
+    <a class="side-item" href="#/files"><span class="i">📎</span>Files</a>
+    <a class="side-item" href="#/trash"><span class="i">🗑️</span>Trash</a>
+
+    <div class="side-section" id="fav-section" hidden>
+      <div class="side-label">Favorites</div>
+      <div id="fav-tree"></div>
+    </div>
+    <div class="side-section">
+      <div class="side-label">Pages <button class="mini" id="btn-new-root" title="New page">＋</button></div>
+      <div id="page-tree" class="drop-root"></div>
+    </div>
+    <button class="side-item new-page" id="btn-new-page"><span class="i">＋</span>New page</button>
+    <div class="side-foot" id="db-status">StarRocks</div>
+  </aside>
+
+  <main id="main">
+    <header id="topbar">
+      <button class="mini" id="btn-menu" title="Toggle sidebar">☰</button>
+      <nav id="crumbs"></nav>
+      <span id="save-state"></span>
+      <div id="page-actions"></div>
+    </header>
+    <div id="view"></div>
+  </main>
+
+  <div id="popover" hidden></div>
+  <div id="modal-bg" hidden><div id="modal"></div></div>
+  <div id="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
