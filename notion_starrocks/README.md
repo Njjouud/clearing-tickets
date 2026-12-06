@@ -3,6 +3,8 @@
 A small Notion-like app: nested pages, a block editor and file uploads. Every
 page, block and file (including the file bytes) is stored in StarRocks.
 
+![A page in the editor](screenshot.png)
+
 ## Features
 
 - **Pages**: nested to any depth in the sidebar; drag a page onto another to
