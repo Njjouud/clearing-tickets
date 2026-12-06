@@ -5,6 +5,8 @@ page, block and file (including the file bytes) is stored in StarRocks.
 
 ![A page in the editor](screenshot.png)
 
+A walkthrough video is in [`demo.mp4`](demo.mp4).
+
 ## Features
 
 - **Pages**: nested to any depth in the sidebar; drag a page onto another to

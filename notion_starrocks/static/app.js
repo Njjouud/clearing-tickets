@@ -224,8 +224,8 @@ async function newPage(parentId = null, title = "") {
   const p = await api("/api/pages", { method: "POST", json: { parent_id: parentId, title } });
   if (parentId) S.expanded.add(parentId);
   await loadPages();
+  S.focusTitle = p.id;
   go(`#/page/${p.id}`);
-  setTimeout(() => $(".page-title")?.focus(), 50);
   return p;
 }
 
@@ -354,6 +354,8 @@ async function openPage(id) {
   renderTree(); renderCrumbs(); renderActions();
   setSaveState("");
   renderPage();
+  // A page just created: put the caret in its title once it is on screen.
+  if (S.focusTitle === id) { S.focusTitle = null; $(".page-title")?.focus(); }
 }
 
 function renderPage() {
@@ -478,9 +480,11 @@ function blockEl(b, num) {
     if (b.type === "toggle" && b.open) body.append(h("div", { class: "toggle-body" }, editable(b, "body", "Empty toggle. Type inside.")));
   } else if (b.type === "code") {
     const pre = h("pre", { contenteditable: "plaintext-only", spellcheck: "false",
-      oninput: () => { b.text = pre.textContent; markDirty(); },
+      // innerText keeps line breaks however the browser inserted them (<br>, <div> or "\n").
+      oninput: () => { b.text = pre.innerText.replace(/\n$/, ""); markDirty(); },
       onkeydown: (e) => {
-        if (e.key === "Tab") { e.preventDefault(); document.execCommand("insertText", false, "  "); }
+        if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
+        else if (e.key === "Tab") { e.preventDefault(); document.execCommand("insertText", false, "  "); }
         else if (e.key === "Backspace" && !pre.textContent) { e.preventDefault(); removeBlock(b.id, true); }
         else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); insertBlock(blockIndex(b.id) + 1, { type: "paragraph", text: "" }); }
       } });
@@ -844,11 +848,11 @@ function openSlash(b, el, startOffset) {
     if (t.type === "page") {
       const child = await api("/api/pages", { method: "POST", json: { parent_id: S.page.id, title: "" } });
       await loadPages();
-      if (empty) { b.type = "page"; b.page_id = child.id; b.text = ""; rerenderBlock(b.id); }
+      if (empty) { b.type = "page"; b.page_id = child.id; b.text = ""; rerenderBlock(b.id); markDirty(); }
       else insertBlock(blockIndex(b.id) + 1, { type: "page", page_id: child.id }, false);
       await flushSave();
+      S.focusTitle = child.id;
       go(`#/page/${child.id}`);
-      setTimeout(() => $(".page-title")?.focus(), 80);
       return;
     }
     if (empty) changeType(b, t.type);
